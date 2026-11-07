@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -53,6 +54,7 @@ function textFieldValue(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -225,7 +227,7 @@ export function emit(request: RequestIR): string {
     `    headers`,
     `    values`,
     ``,
-    `let run () =`,
+    `let run_request () =`,
     `  let uri = Uri.of_string ${escapeOCaml(compiled.url)} in`,
     `  let http_method = method_of_string ${escapeOCaml(method)} in`,
     `  let headers =`,
@@ -247,7 +249,7 @@ export function emit(request: RequestIR): string {
     `      http_method`,
     `      uri`,
     `  in`,
-    `  Lwt_unix.with_timeout 30.0 (fun () -> request)`,
+    `  request`,
     `  >>= fun (response, response_body) ->`,
     `  Cohttp_lwt.Body.to_string response_body`,
     `  >>= fun response_text ->`,
@@ -260,6 +262,9 @@ export function emit(request: RequestIR): string {
     `  else`,
     `    Lwt_io.print response_text`,
     ``,
+    `let run () =`,
+    timeoutMs === 0 ? `  run_request ()` : `  Lwt_unix.with_timeout ${String(timeoutMs / 1000).includes(".") ? timeoutMs / 1000 : `${timeoutMs / 1000}.0`} run_request`,
+    ``,
     `let report_error error =`,
     `  let message =`,
     `    match error with`,
@@ -269,10 +274,11 @@ export function emit(request: RequestIR): string {
     `          status`,
     `          response_body`,
     `    | Lwt_unix.Timeout ->`,
-    `        "Request timed out after 30 seconds"`,
+    `        "Request timed out"`,
     `    | other -> Printexc.to_string other`,
     `  in`,
     `  Lwt_io.eprintlf "Request failed: %s" message`,
+    `  >>= fun () -> exit 1`,
     ``,
     `let () =`,
     `  match Lwt_main.run (Lwt.catch run report_error) with`,

@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   browserHeaders,
@@ -43,7 +44,7 @@ export function emit(request: RequestIR): string {
         fileIndex += 1;
         const parameterName = `file${fileIndex}`;
 
-        parameters.push(`${parameterName}: File`);
+        parameters.push(parameterName);
         setupLines.push(
           `    formData.append(${escapeJs(fieldName)}, ${parameterName});`,
         );
@@ -85,20 +86,18 @@ export function emit(request: RequestIR): string {
 
   const signature =
     parameters.length === 0
-      ? "export function sendRequest(): Promise<string> {"
+      ? "export function sendRequest() {"
       : [
           "export function sendRequest(",
           ...parameters.map(
             (parameter, index) =>
               `  ${parameter}${index < parameters.length - 1 ? "," : ""}`,
           ),
-          "): Promise<string> {",
+          ") {",
         ].join("\n");
 
   return [
     "// Requires a modern browser with XMLHttpRequest, FormData, and File.",
-    "// Requires TypeScript 5.2+.",
-    "// Compile: npx tsc main.ts --target ES2022 --module ES2022 --lib ES2022,DOM --strict",
     "// Browsers may combine repeated request headers set through XMLHttpRequest.",
     "// Multipart files must be supplied as File arguments; browsers cannot read local paths.",
     "",
@@ -108,7 +107,7 @@ export function emit(request: RequestIR): string {
     ...(setupLines.length > 0 ? [""] : []),
     "    const xhr = new XMLHttpRequest();",
     `    xhr.open(${escapeJs(method)}, ${escapeJs(compiled.url)}, true);`,
-    "    xhr.timeout = 30_000;",
+    `    xhr.timeout = ${request.timeoutMs === undefined ? "30_000" : requestTimeoutMs(request)};`,
     '    xhr.responseType = "text";',
     "",
     ...headers.map(
@@ -136,7 +135,7 @@ export function emit(request: RequestIR): string {
     "    };",
     "",
     "    xhr.ontimeout = () => {",
-    '      reject(new Error("Request timed out after 30 seconds"));',
+    `      reject(new Error("Request timed out after ${requestTimeoutMs(request) / 1000} seconds"));`,
     "    };",
     "",
     "    xhr.onabort = () => {",

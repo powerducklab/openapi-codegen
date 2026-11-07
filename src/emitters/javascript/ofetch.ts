@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   browserHeaders,
@@ -52,7 +53,7 @@ export function emit(request: RequestIR): string {
         fileIndex += 1;
         const parameterName = `file${fileIndex}`;
 
-        parameters.push(`${parameterName}: File`);
+        parameters.push(parameterName);
         setupLines.push(
           `  formData.append(${escapeJs(fieldName)}, ${parameterName});`,
         );
@@ -98,21 +99,20 @@ export function emit(request: RequestIR): string {
 
   const signature =
     parameters.length === 0
-      ? `export async function ${name}(): Promise<string> {`
+      ? `export async function ${name}() {`
       : [
           `export async function ${name}(`,
           ...parameters.map(
             (parameter, index) =>
               `  ${parameter}${index < parameters.length - 1 ? "," : ""}`,
           ),
-          "): Promise<string> {",
+          ") {",
         ].join("\n");
 
   return [
     "// Requires a modern browser with FormData, File, Headers, and AbortSignal.timeout().",
-    "// Requires TypeScript 5.2+ and ofetch 1.4+.",
+    "// Requires ofetch 1.4+.",
     "// Install: npm install ofetch@^1.4",
-    "// Compile: npx tsc main.ts --target ES2022 --module ES2022 --moduleResolution bundler --lib ES2022,DOM --strict",
     "// Fetch may combine repeated headers according to its header model.",
     "// Multipart files must be supplied as File arguments; browsers cannot read local paths.",
     "",
@@ -130,18 +130,18 @@ export function emit(request: RequestIR): string {
     ),
     "",
     "  try {",
-    "    return await ofetch<string>(",
+    "    return await ofetch(",
     `      ${escapeJs(compiled.url)},`,
     "      {",
     `        method: ${escapeJs(method)},`,
     "        headers,",
     ...(bodyExpression ? [`        body: ${bodyExpression},`] : []),
-    "        signal: AbortSignal.timeout(30_000),",
+    ...(requestTimeoutMs(request) > 0 ? [`        signal: AbortSignal.timeout(${request.timeoutMs === undefined ? "30_000" : requestTimeoutMs(request)}),`] : []),
     '        responseType: "text",',
     "        retry: 0,",
     "      },",
     "    );",
-    "  } catch (error: unknown) {",
+    "  } catch (error) {",
     "    if (error instanceof Error) {",
     "      throw new Error(`Request failed: ${error.message}`, {",
     "        cause: error,",

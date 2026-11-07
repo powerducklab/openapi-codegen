@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -14,6 +15,7 @@ import {
   isFileValue,
   isTransferEncodingHeader,
   nonBlankString,
+  mediaTypeOf,
   normalizeMethod,
   supportsRequestBody,
   toKeyValueBody,
@@ -81,10 +83,17 @@ export function emit(request: RequestIR): string {
     return true;
   });
 
+  // --data-binary otherwise defaults to application/x-www-form-urlencoded.
+  // Keep an explicit caller header; multipart supplies its own boundary.
+  if (generatedBody && !multipart && !headers.some(([name]) => isContentTypeHeader(String(name)))) {
+    const mediaType = mediaTypeOf(request, "");
+    if (mediaType) headers.push(["Content-Type", mediaType]);
+  }
+
   const lines: string[] = [
     `curl --fail-with-body --show-error --silent`,
-    `  --connect-timeout 30`,
-    `  --max-time 30`,
+    `  --connect-timeout ${requestTimeoutMs(request) / 1000}`,
+    `  --max-time ${requestTimeoutMs(request) / 1000}`,
     `  --request ${escapeSh(method)}`,
     `  --url ${escapeSh(compiled.url)}`,
   ];

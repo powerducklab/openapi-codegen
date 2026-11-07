@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -52,6 +53,7 @@ function textFieldValue(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -198,10 +200,10 @@ export function emit(request: RequestIR): string {
     "",
     "fun main() {",
     "  val client = OkHttpClient.Builder()",
-    "    .connectTimeout(Duration.ofSeconds(30))",
-    "    .readTimeout(Duration.ofSeconds(30))",
-    "    .writeTimeout(Duration.ofSeconds(30))",
-    "    .callTimeout(Duration.ofSeconds(30))",
+    `    .connectTimeout(Duration.ofMillis(${timeoutMs}L))`,
+    `    .readTimeout(Duration.ofMillis(${timeoutMs}L))`,
+    `    .writeTimeout(Duration.ofMillis(${timeoutMs}L))`,
+    `    .callTimeout(Duration.ofMillis(${timeoutMs}L))`,
     "    .build()",
     "",
     bodyCode,

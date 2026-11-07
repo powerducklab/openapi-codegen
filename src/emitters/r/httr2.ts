@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   compile,
   bodyText,
@@ -99,6 +100,7 @@ function contentTypeOf(request: RequestIR, fallback: string): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const body = request.body;
   const isMultipart = Boolean(body) && hasMultipartBody(request);
@@ -110,6 +112,8 @@ export function emit(request: RequestIR): string {
     `req <- request(${rString(compiled.url)}) |>`,
     `  req_method(${rString(request.method.toUpperCase())})`,
   ];
+
+  if (timeoutMs > 0) lines.push("", `req <- req |> req_timeout(${timeoutMs / 1000})`);
 
   const headers = compiled.headers.filter(
     ([key]) => !(isMultipart && key.toLowerCase() === "content-type"),

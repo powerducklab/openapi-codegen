@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   compile,
@@ -13,6 +14,7 @@ import {
 import type { RequestIR } from "../../types";
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -41,7 +43,7 @@ export function emit(request: RequestIR): string {
   const parts: string[] = [
     "wget",
     `  --method=${escapeSh(method)}`,
-    "  --timeout=30",
+    `  --timeout=${timeoutMs / 1000}`,
     "  --tries=1",
     "  --server-response",
     "  --content-on-error",
@@ -74,8 +76,8 @@ export function emit(request: RequestIR): string {
   const comments = [
     "# Requires GNU Wget 1.20+.",
     "# Install (Debian/Ubuntu): sudo apt-get install wget",
-    "# --timeout=30 applies separately to DNS, connection, and read operations;",
-    "# GNU Wget does not provide a strict 30-second total-transfer timeout.",
+    "# --timeout applies separately to DNS, connection, and read operations; 0 disables it.",
+    "# GNU Wget does not provide a strict total-transfer timeout.",
     "# --tries=1 disables retries after the initial request.",
     "# Response bodies, including HTTP error bodies, are written to standard output.",
     "# GNU Wget reports HTTP failures through its process exit status.",

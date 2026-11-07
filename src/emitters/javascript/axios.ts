@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   browserHeaders,
@@ -51,7 +52,7 @@ export function emit(request: RequestIR): string {
       if (entry.file && isFileValue(entry.value)) {
         fileIndex += 1;
         const parameterName = `file${fileIndex}`;
-        fileParameters.push(`${parameterName}: File`);
+        fileParameters.push(parameterName);
 
         /*
          * Browser File objects already carry their filename and media type.
@@ -115,9 +116,8 @@ export function emit(request: RequestIR): string {
 
   return [
     "// Requires a modern browser with File, FormData, Headers, and AbortController.",
-    "// Requires TypeScript 5.2+ and Axios 1.7.x.",
+    "// Requires Axios 1.7.x.",
     "// Install: npm install axios@^1.7",
-    "// Compile: npx tsc --target ES2022 --module ES2022 --moduleResolution bundler --lib ES2022,DOM main.ts",
     "// Axios/browser header handling may combine repeated header values.",
     "// Browser code cannot read local filesystem paths; pass each multipart file as a File argument.",
     "",
@@ -128,20 +128,20 @@ export function emit(request: RequestIR): string {
       (parameter, index) =>
         `  ${parameter}${index < fileParameters.length - 1 ? "," : ""}`,
     ),
-    `): Promise<void> {`,
+    `) {`,
     ...prefix,
     ...(prefix.length > 0 ? [""] : []),
     "  const headers = new Headers();",
     ...headerCode,
     "",
-    "  const response = await axios.request<string>({",
+    "  const response = await axios.request({",
     `    method: ${escapeJs(method)},`,
     `    url: ${escapeJs(compiled.url)},`,
     "    headers,",
     ...(dataExpression ? [`    data: ${dataExpression},`] : []),
-    "    timeout: 30_000,",
+    `    timeout: ${request.timeoutMs === undefined ? "30_000" : requestTimeoutMs(request)},`,
     '    responseType: "text",',
-    "    transformResponse: [(value: string) => value],",
+    "    transformResponse: [(value) => value],",
     "    validateStatus: () => true,",
     "  });",
     "",
@@ -161,7 +161,7 @@ export function emit(request: RequestIR): string {
     "",
     ...(fileParameters.length === 0
       ? [
-          `${functionName}().catch((error: unknown) => {`,
+          `${functionName}().catch((error) => {`,
           "  if (error instanceof AxiosError) {",
           "    console.error(error.message);",
           "  } else {",

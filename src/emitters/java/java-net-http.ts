@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -60,6 +61,8 @@ function multipartQuotedValue(value: string): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  const duration = request.timeoutMs === undefined ? "Duration.ofSeconds(30)" : `Duration.ofMillis(${timeoutMs}L)`;
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -246,7 +249,7 @@ export function emit(request: RequestIR): string {
     "",
     "  public static void main(String[] args) throws Exception {",
     "    HttpClient client = HttpClient.newBuilder()",
-    "      .connectTimeout(Duration.ofSeconds(30))",
+    ...(timeoutMs > 0 ? [`      .connectTimeout(${duration})`] : []),
     "      .followRedirects(HttpClient.Redirect.NORMAL)",
     "      .build();",
     "",
@@ -254,7 +257,7 @@ export function emit(request: RequestIR): string {
     ...(declarations.length > 0 ? [""] : []),
     "    HttpRequest httpRequest = HttpRequest.newBuilder()",
     `      .uri(URI.create(${escapeJava(compiled.url)}))`,
-    "      .timeout(Duration.ofSeconds(30))",
+    ...(timeoutMs > 0 ? [`      .timeout(${duration})`] : []),
     ...headerLines,
     `      .method(${escapeJava(method)}, ${bodyPublisher})`,
     "      .build();",

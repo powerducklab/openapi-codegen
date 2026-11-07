@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -36,6 +37,7 @@ function rubyHeaderLines(headers: Array<[string, string]>): string[] {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -229,9 +231,10 @@ export function emit(request: RequestIR): string {
     "",
     "  http = Net::HTTP.new(uri.host, uri.port)",
     "  http.use_ssl = uri.scheme == 'https'",
-    "  http.open_timeout = 30",
-    "  http.read_timeout = 30",
-    "  http.write_timeout = 30",
+    "  http.max_retries = 0",
+    `  http.open_timeout = ${timeoutMs === 0 ? "nil" : timeoutMs / 1000}`,
+    `  http.read_timeout = ${timeoutMs === 0 ? "nil" : timeoutMs / 1000}`,
+    `  http.write_timeout = ${timeoutMs === 0 ? "nil" : timeoutMs / 1000}`,
     "",
     "  response = http.start do |connection|",
     "    connection.request(request)",

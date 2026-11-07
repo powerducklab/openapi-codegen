@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -64,6 +65,7 @@ function phpHeaders(headers: Array<[string, string]>): string[] {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -176,8 +178,8 @@ export function emit(request: RequestIR): string {
     "",
     "try {",
     "  $response = Http::withHeaders($headers)",
-    "    ->connectTimeout(10)",
-    "    ->timeout(30)",
+    `    ->connectTimeout(${timeoutMs / 1000})`,
+    `    ->timeout(${timeoutMs / 1000})`,
     ...attachLines,
     sendLine,
     "",

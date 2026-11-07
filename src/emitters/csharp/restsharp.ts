@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -55,8 +56,14 @@ function multipartText(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  if (timeoutMs > 2_147_483_647) throw new RangeError("C# timeoutMs must not exceed 2147483647");
+  const timeout = timeoutMs === 0 ? "Timeout.InfiniteTimeSpan" : `TimeSpan.FromMilliseconds(${timeoutMs})`;
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
+  const supportedMethods = ["Get", "Post", "Put", "Delete", "Head", "Options", "Patch", "Merge", "Copy", "Search"];
+  const restMethod = supportedMethods.find(value => value.toUpperCase() === method);
+  if (!restMethod) throw new Error(`RestSharp 112 does not support HTTP method ${method}; use HttpClient instead.`);
   const body = request.body;
   const canHaveBody = supportsRequestBody(method);
   const multipart = Boolean(body) && canHaveBody && hasMultipartBody(request);
@@ -90,9 +97,9 @@ export function emit(request: RequestIR): string {
         bodyLines.push(
           "        requestMessage.AddFile(",
           `            ${escapeCSharp(fieldName)},`,
-          `            ${escapeCSharp(filePath)},`,
-          `            ${escapeCSharp(contentType)},`,
-          `            ${escapeCSharp(fileName)}`,
+          `            () => System.IO.File.OpenRead(${escapeCSharp(filePath)}),`,
+          `            ${escapeCSharp(fileName)},`,
+          `            (ContentType)${escapeCSharp(contentType)}`,
           "        );",
         );
       } else {
@@ -118,7 +125,7 @@ export function emit(request: RequestIR): string {
     bodyLines.push(
       "        requestMessage.AddStringBody(",
       `            ${escapeCSharp(payload)},`,
-      `            ContentType.FromMediaType(${escapeCSharp(mediaType)})`,
+      `            (ContentType)${escapeCSharp(mediaType)}`,
       "        );",
     );
   } else if (!body && requiresRequestBody(method)) {
@@ -155,7 +162,7 @@ export function emit(request: RequestIR): string {
     "using RestSharp;",
     "",
     "// Requires .NET 8 and RestSharp 112.x.",
-    "// Add the dependency with: dotnet add package RestSharp",
+    "// Add the dependency with: dotnet add package RestSharp --version 112.1.0",
     "// Run with: dotnet run",
     "internal static class Program",
     "{",
@@ -164,13 +171,13 @@ export function emit(request: RequestIR): string {
     "        var options = new RestClientOptions",
     "        {",
     `            BaseUrl = new Uri(${escapeCSharp(compiled.url)}),`,
-    "            MaxTimeout = 30_000",
+    `            Timeout = ${timeout}`,
     "        };",
     "",
     "        using var client = new RestClient(options);",
     "        var requestMessage = new RestRequest(",
     '            resource: "",',
-    `            method: new Method(${escapeCSharp(method)})`,
+    `            method: Method.${restMethod}`,
     "        );",
     "",
     ...headerLines,
@@ -178,7 +185,7 @@ export function emit(request: RequestIR): string {
     ...bodyLines,
     ...(bodyLines.length > 0 ? [""] : []),
     "        using var cancellation =",
-    "            new CancellationTokenSource(TimeSpan.FromSeconds(30));",
+    `            new CancellationTokenSource(${timeout});`,
     "",
     "        try",
     "        {",
@@ -187,6 +194,14 @@ export function emit(request: RequestIR): string {
     "                cancellation.Token",
     "            );",
     "            var responseText = response.Content ?? string.Empty;",
+    "",
+    "            if (response.ResponseStatus != ResponseStatus.Completed)",
+    "            {",
+    "                Console.Error.WriteLine(",
+    '                    $"Request {response.ResponseStatus}: {response.ErrorMessage ?? "No response received"}"',
+    "                );",
+    "                return 1;",
+    "            }",
     "",
     "            if (!response.IsSuccessful)",
     "            {",

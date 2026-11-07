@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -48,6 +49,7 @@ function stringValue(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -60,6 +62,7 @@ export function emit(request: RequestIR): string {
     "Requires HTTPie 3.2+.",
     "Install: python3 -m pip install 'httpie>=3.2,<4'",
     "HTTPie preserves repeated header arguments and repeated form fields.",
+    "--timeout limits connection and socket inactivity, not total transfer time; 0 disables it.",
   ];
 
   const headers = compiled.headers.filter(([rawName]) => {
@@ -79,7 +82,7 @@ export function emit(request: RequestIR): string {
     return true;
   });
 
-  const parts: string[] = ["http", "--check-status", "--timeout=30"];
+  const parts: string[] = ["http", "--check-status", `--timeout=${timeoutMs / 1000}`];
 
   if (multipart || urlEncoded) {
     parts.push("--form");

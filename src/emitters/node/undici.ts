@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -59,10 +60,9 @@ export function emit(request: RequestIR): string {
   const imports = new Set<string>(['import { fetch, Headers } from "undici";']);
 
   const comments: string[] = [
-    "Requires Node.js 20+, TypeScript 5.2+, and undici 6.x.",
+    "Requires Node.js 20+ and undici 6.x.",
     "Install: npm install undici@^6",
-    "Install development tools: npm install --save-dev typescript@^5.2 @types/node",
-    "Run: npx tsc request.ts --target ES2022 --module NodeNext --moduleResolution NodeNext && node request.js",
+    "Save as request.mjs and run: node request.mjs",
     "Fetch Headers may combine duplicate header values according to Fetch semantics.",
   ];
 
@@ -157,7 +157,7 @@ export function emit(request: RequestIR): string {
     "",
     [...imports].sort().join("\n"),
     "",
-    "async function main(): Promise<void> {",
+    "async function main() {",
     ...setupLines,
     ...(setupLines.length > 0 ? [""] : []),
     "  const headers = new Headers();",
@@ -167,7 +167,7 @@ export function emit(request: RequestIR): string {
     `    method: ${escapeJs(method)},`,
     "    headers,",
     ...(bodyExpression === undefined ? [] : [`    body: ${bodyExpression},`]),
-    "    signal: AbortSignal.timeout(30_000),",
+    ...(requestTimeoutMs(request) > 0 ? [`    signal: AbortSignal.timeout(${requestTimeoutMs(request)}),`] : []),
     "  });",
     "",
     "  const responseText = await response.text();",
@@ -181,7 +181,7 @@ export function emit(request: RequestIR): string {
     "  console.log(responseText);",
     "}",
     "",
-    "main().catch((error: unknown) => {",
+    "main().catch((error) => {",
     "  const message =",
     "    error instanceof Error ? error.message : String(error);",
     "  console.error(`Request failed: ${message}`);",

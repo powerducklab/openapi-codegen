@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_FILE_PATH,
   bodyText,
@@ -58,6 +59,8 @@ function multipartText(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  if (timeoutMs > 2147483647) throw new RangeError("Unirest timeout exceeds its millisecond integer range");
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -211,12 +214,12 @@ export function emit(request: RequestIR): string {
     "",
     "    try {",
     "      Unirest.config()",
-    "        .connectTimeout(30_000)",
-    "        .requestTimeout(30_000);",
+    `        .connectTimeout(${timeoutMs})`,
+    `        .socketTimeout(${timeoutMs});`,
     "",
     ...requestDeclaration.map((line) => `  ${line}`),
     "",
-    "      HttpResponse<String> response = httpRequest.asString();",
+    `      HttpResponse<String> response = httpRequest.asStringAsync().${timeoutMs === 0 ? "get()" : `get(${timeoutMs}L, java.util.concurrent.TimeUnit.MILLISECONDS)`};`,
     "      String responseText = response.getBody() == null",
     '        ? ""',
     "        : response.getBody();",
@@ -230,7 +233,11 @@ export function emit(request: RequestIR): string {
     "      } else {",
     "        System.out.println(responseText);",
     "      }",
-    "    } catch (RuntimeException exception) {",
+    "    } catch (InterruptedException exception) {",
+    "      Thread.currentThread().interrupt();",
+    "      exception.printStackTrace();",
+    "      exitCode = 1;",
+    "    } catch (Exception exception) {",
     "      exception.printStackTrace();",
     "      exitCode = 1;",
     "    } finally {",

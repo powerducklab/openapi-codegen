@@ -42,6 +42,8 @@ export interface Security {
 }
 
 export interface RequestIR {
+  /** Request deadline in milliseconds. Defaults to 30000; zero disables it. */
+  timeoutMs?: number;
   method: string;
   baseUrl: string;
   path: string;

@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   compile,
@@ -16,6 +17,7 @@ import {
 import type { RequestIR } from "../../types";
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -90,18 +92,15 @@ export function emit(request: RequestIR): string {
       ? [`    request.body = ${escapeJs(payload)};`]
       : []),
     "",
-    "    final streamedResponse = await client",
-    "        .send(request)",
-    "        .timeout(const Duration(seconds: 30));",
-    "    final responseText = await streamedResponse.stream",
-    "        .bytesToString()",
-    "        .timeout(const Duration(seconds: 30));",
+    "    final responseFuture = client.send(request).then(http.Response.fromStream);",
+    `    final response = await responseFuture${timeoutMs === 0 ? "" : `.timeout(const Duration(milliseconds: ${timeoutMs}))`};`,
+    "    final responseText = response.body;",
     "",
-    "    if (streamedResponse.statusCode < 200 ||",
-    "        streamedResponse.statusCode >= 300) {",
+    "    if (response.statusCode < 200 ||",
+    "        response.statusCode >= 300) {",
     "      stderr.writeln(",
-    "        'HTTP ${streamedResponse.statusCode} '",
-    "        '${streamedResponse.reasonPhrase ?? ''}: $responseText',",
+    "        'HTTP ${response.statusCode} '",
+    "        '${response.reasonPhrase ?? ''}: $responseText',",
     "      );",
     "      exitCode = 1;",
     "      return;",

@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -55,6 +56,9 @@ function multipartText(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  if (timeoutMs > 2_147_483_647) throw new RangeError("C# timeoutMs must not exceed 2147483647");
+  const timeout = timeoutMs === 0 ? "Timeout.InfiniteTimeSpan" : `TimeSpan.FromMilliseconds(${timeoutMs})`;
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -64,14 +68,12 @@ export function emit(request: RequestIR): string {
     Boolean(body && canHaveBody) || (!body && requiresRequestBody(method));
 
   const setupLines: string[] = [];
-  const disposalLines: string[] = [];
   let contentAssigned = false;
 
   if (body && multipart) {
     setupLines.push(
-      "            var multipart = new MultipartFormDataContent();",
+      "            using var multipart = new MultipartFormDataContent();",
     );
-    disposalLines.push("            multipart.Dispose();");
 
     toKeyValueBody(body.value).forEach((item, index) => {
       const fieldName = String(item.name);
@@ -97,8 +99,8 @@ export function emit(request: RequestIR): string {
         }
 
         setupLines.push(
-          `            var ${streamVariable} = File.OpenRead(${escapeCSharp(filePath)});`,
-          `            var ${contentVariable} = new StreamContent(${streamVariable});`,
+          `            using var ${streamVariable} = File.OpenRead(${escapeCSharp(filePath)});`,
+          `            using var ${contentVariable} = new StreamContent(${streamVariable});`,
           `            ${contentVariable}.Headers.ContentType =`,
           `                MediaTypeHeaderValue.Parse(${escapeCSharp(contentType)});`,
           "            multipart.Add(",
@@ -204,7 +206,7 @@ export function emit(request: RequestIR): string {
     "    {",
     "        using var client = new HttpClient",
     "        {",
-    "            Timeout = TimeSpan.FromSeconds(30)",
+    `            Timeout = ${timeout}`,
     "        };",
     "",
     "        using var message = new HttpRequestMessage(",
@@ -213,7 +215,7 @@ export function emit(request: RequestIR): string {
     "        );",
     "",
     "        using var cancellation =",
-    "            new CancellationTokenSource(TimeSpan.FromSeconds(30));",
+    `            new CancellationTokenSource(${timeout});`,
     "",
     "        try",
     "        {",
@@ -251,9 +253,6 @@ export function emit(request: RequestIR): string {
     '            Console.Error.WriteLine($"Request failed: {exception.Message}");',
     "            return 1;",
     "        }",
-    ...(disposalLines.length > 0
-      ? ["        finally", "        {", ...disposalLines, "        }"]
-      : []),
     "    }",
     "}",
   ].join("\n");

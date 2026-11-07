@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -33,6 +34,7 @@ function indentLines(lines: string[], prefix: string): string[] {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -146,8 +148,8 @@ export function emit(request: RequestIR): string {
     "",
     "fn main() -> Result<(), Box<dyn Error>> {",
     "    let client = Client::builder()",
-    "        .connect_timeout(Duration::from_secs(30))",
-    "        .timeout(Duration::from_secs(30))",
+    `        .connect_timeout(${timeoutMs === 0 ? "None" : `Duration::from_millis(${timeoutMs})`})`,
+    `        .timeout(${timeoutMs === 0 ? "None" : `Duration::from_millis(${timeoutMs})`})`,
     "        .build()?;",
     "",
     ...indentLines(headerSetup, "    "),

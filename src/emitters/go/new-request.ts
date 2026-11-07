@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -60,6 +61,8 @@ function multipartText(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  const duration = request.timeoutMs === undefined ? "30 * time.Second" : `${timeoutMs} * time.Millisecond`;
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -241,10 +244,9 @@ export function emit(request: RequestIR): string {
     ")",
     "",
     "func main() {",
-    "  ctx, cancel := context.WithTimeout(",
-    "    context.Background(),",
-    "    30*time.Second,",
-    "  )",
+    ...(timeoutMs === 0
+      ? ["  ctx, cancel := context.WithCancel(context.Background())"]
+      : ["  ctx, cancel := context.WithTimeout(", "    context.Background(),", `    ${duration},`, "  )"]),
     "  defer cancel()",
     "",
     ...setupLines,
@@ -262,7 +264,7 @@ export function emit(request: RequestIR): string {
     ...headerLines,
     "",
     "  client := &http.Client{",
-    "    Timeout: 30 * time.Second,",
+    `    Timeout: ${duration},`,
     "  }",
     "",
     "  resp, err := client.Do(req)",

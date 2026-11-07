@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -106,6 +107,8 @@ function slistAppend(variable: string, value: string): string[] {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  if (timeoutMs > 2_147_483_647) throw new RangeError("cURL timeoutMs must not exceed 2147483647");
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -267,8 +270,8 @@ export function emit(request: RequestIR): string {
     "",
     `  curl_easy_setopt(curl, CURLOPT_URL, ${escapeCString(compiled.url)});`,
     `  curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, ${escapeCString(method)});`,
-    "  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L);",
-    "  curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);",
+    `  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, ${timeoutMs}L);`,
+    `  curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, ${timeoutMs}L);`,
     "  curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);",
     "  curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);",
     "  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, fwrite);",

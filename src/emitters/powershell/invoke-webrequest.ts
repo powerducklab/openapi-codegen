@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_FILE_PATH,
   bodyText,
@@ -28,6 +29,8 @@ function safeComment(value: string): string {
 
 export function emit(request: RequestIR): string {
   const compiled = compile(request);
+  const timeoutSeconds = Math.ceil(requestTimeoutMs(request) / 1000);
+  if (timeoutSeconds > 2147483647) throw new Error("PowerShell timeout exceeds the supported Int32 seconds range");
   const method = normalizeMethod(request.method);
   const body = request.body;
   const canHaveBody = supportsRequestBody(method);
@@ -129,6 +132,8 @@ export function emit(request: RequestIR): string {
 
   return [
     "# Requires PowerShell 7.4 or later.",
+    "# Timeout is rounded up to whole seconds; 0 disables it.",
+    "# Limits connection and socket inactivity, not total transfer time.",
     "# Multipart uploads require Invoke-WebRequest -Form support.",
     "# Repeated request-header values are combined with commas.",
     "",
@@ -141,7 +146,8 @@ export function emit(request: RequestIR): string {
     `  Method = ${escapePowerShell(method)}`,
     `  Uri = ${escapePowerShell(compiled.url)}`,
     "  Headers = $headers",
-    "  TimeoutSec = 30",
+    `  ConnectionTimeoutSeconds = ${timeoutSeconds}`,
+    `  OperationTimeoutSeconds = ${timeoutSeconds}`,
     "  ErrorAction = 'Stop'",
     ...(contentTypeHeader && !multipart
       ? [`  ContentType = ${escapePowerShell(String(contentTypeHeader[1]))}`]

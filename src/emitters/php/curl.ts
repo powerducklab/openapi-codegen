@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -28,6 +29,8 @@ function safeComment(value: string): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  if (timeoutMs > 2_147_483_647) throw new RangeError("cURL timeoutMs must not exceed 2147483647");
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -125,8 +128,8 @@ export function emit(request: RequestIR): string {
     `    CURLOPT_URL => ${escapePhp(compiled.url)},`,
     `    CURLOPT_CUSTOMREQUEST => ${escapePhp(method)},`,
     "    CURLOPT_RETURNTRANSFER => true,",
-    "    CURLOPT_CONNECTTIMEOUT => 10,",
-    "    CURLOPT_TIMEOUT => 30,",
+    `    CURLOPT_CONNECTTIMEOUT_MS => ${timeoutMs},`,
+    `    CURLOPT_TIMEOUT_MS => ${timeoutMs},`,
     ...(headers.length > 0
       ? [
           "    CURLOPT_HTTPHEADER => [",

@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -60,6 +61,7 @@ function multipartText(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -69,7 +71,6 @@ export function emit(request: RequestIR): string {
     Boolean(body && canHaveBody) || (!body && requiresRequestBody(method));
 
   const setupLines: string[] = [];
-  const cleanupLines: string[] = [];
   let contentLines: string[] = [];
 
   if (body && multipart) {
@@ -100,8 +101,8 @@ export function emit(request: RequestIR): string {
         }
 
         setupLines.push(
-          `    let ${streamVariable} = File.OpenRead(${escapeFSharp(filePath)})`,
-          `    let ${contentVariable} = new StreamContent(${streamVariable})`,
+          `    use ${streamVariable} = File.OpenRead(${escapeFSharp(filePath)})`,
+          `    use ${contentVariable} = new StreamContent(${streamVariable})`,
           `    ${contentVariable}.Headers.ContentType <-`,
           `        MediaTypeHeaderValue.Parse(${escapeFSharp(contentType)})`,
           `    multipart.Add(`,
@@ -111,15 +112,11 @@ export function emit(request: RequestIR): string {
           `    )`,
         );
 
-        cleanupLines.unshift(
-          `        ${contentVariable}.Dispose()`,
-          `        ${streamVariable}.Dispose()`,
-        );
       } else {
         const contentVariable = `fieldContent${index}`;
 
         setupLines.push(
-          `    let ${contentVariable} =`,
+          `    use ${contentVariable} =`,
           `        new StringContent(${escapeFSharp(multipartText(item.value))})`,
           `    multipart.Add(${contentVariable}, ${escapeFSharp(fieldName)})`,
         );
@@ -202,7 +199,7 @@ export function emit(request: RequestIR): string {
     "[<EntryPoint>]",
     "let main _ =",
     "    use client = new HttpClient()",
-    "    client.Timeout <- TimeSpan.FromSeconds(30.0)",
+    `    client.Timeout <- ${timeoutMs === 0 ? "System.Threading.Timeout.InfiniteTimeSpan" : `TimeSpan.FromMilliseconds(${timeoutMs}.0)`}`,
     "",
     "    use request =",
     "        new HttpRequestMessage(",
@@ -210,13 +207,13 @@ export function emit(request: RequestIR): string {
     `            ${escapeFSharp(compiled.url)}`,
     "        )",
     "",
-    ...setupLines,
-    ...(setupLines.length > 0 ? [""] : []),
-    ...contentLines,
-    ...(contentLines.length > 0 ? [""] : []),
-    ...headerLines,
-    ...(headerLines.length > 0 ? [""] : []),
     "    try",
+    ...setupLines.map(line => `    ${line}`),
+    ...(setupLines.length > 0 ? [""] : []),
+    ...contentLines.map(line => `    ${line}`),
+    ...(contentLines.length > 0 ? [""] : []),
+    ...headerLines.map(line => `    ${line}`),
+    ...(headerLines.length > 0 ? [""] : []),
     "        use response = client.Send(request)",
     "        let responseText = response.Content.ReadAsStringAsync().Result",
     "",
@@ -230,9 +227,8 @@ export function emit(request: RequestIR): string {
     "        else",
     '            printfn "%s" responseText',
     "            0",
-    "    with exception ->",
-    '        eprintfn "Request failed: %s" exception.Message',
+    "    with ex ->",
+    '        eprintfn "Request failed: %s" ex.Message',
     "        1",
-    ...(cleanupLines.length > 0 ? ["    finally", ...cleanupLines] : []),
   ].join("\n");
 }

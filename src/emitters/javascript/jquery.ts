@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   browserHeaders,
@@ -112,7 +113,7 @@ export function emit(request: RequestIR): string {
     `    url: ${escapeJs(compiled.url)},`,
     `    method: ${escapeJs(method)},`,
     "    headers: Object.fromEntries(headers.entries()),",
-    "    timeout: 30_000,",
+    `    timeout: ${request.timeoutMs === undefined ? "30_000" : requestTimeoutMs(request)},`,
     ...(dataExpression ? [`    data: ${dataExpression},`] : []),
     ...(multipart
       ? ["    processData: false,", "    contentType: false,"]

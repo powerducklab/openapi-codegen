@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -43,6 +44,8 @@ function pythonHeaderList(headers: Array<[string, string]>): string {
 }
 
 export function emit(request: RequestIR): string {
+  const milliseconds = requestTimeoutMs(request);
+  const timeout = milliseconds === 0 ? "None" : milliseconds === 30000 ? "30" : String(milliseconds / 1000);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -145,7 +148,7 @@ export function emit(request: RequestIR): string {
     )}`,
     "    )",
     "",
-    "    timeout = aiohttp.ClientTimeout(total=30)",
+    `    timeout = aiohttp.ClientTimeout(total=${timeout})`,
     "",
     "    with ExitStack() as stack:",
     ...setupLines,

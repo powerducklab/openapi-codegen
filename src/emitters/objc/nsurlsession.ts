@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -53,6 +54,8 @@ function textFieldValue(value: unknown): string {
 
 export function emit(request: RequestIR): string {
   const compiled = compile(request);
+  const timeoutMs = requestTimeoutMs(request);
+  const timeout = timeoutMs === 0 ? "DBL_MAX" : String(timeoutMs / 1000);
   const method = normalizeMethod(request.method);
   const body = request.body;
   const canHaveBody = supportsRequestBody(method);
@@ -101,6 +104,10 @@ export function emit(request: RequestIR): string {
     } else {
       combinedHeaders[existingIndex][1].push(value);
     }
+  }
+
+  if (generatedBody && !multipart && !headerIndexes.has("content-type")) {
+    combinedHeaders.push(["Content-Type", [body?.mediaType || "text/plain"]]);
   }
 
   const bodyLines: string[] = [];
@@ -186,7 +193,8 @@ export function emit(request: RequestIR): string {
   return [
     ...comments.map((comment) => `/* ${safeObjCComment(comment)} */`),
     ``,
-    `@import Foundation;`,
+    `#import <Foundation/Foundation.h>`,
+    `#include <float.h>`,
     `#include <stdio.h>`,
     `#include <stdlib.h>`,
     ``,
@@ -254,7 +262,7 @@ export function emit(request: RequestIR): string {
     `    NSMutableURLRequest *urlRequest =`,
     `      [NSMutableURLRequest requestWithURL:url];`,
     `    urlRequest.HTTPMethod = ${escapeObjC(method)};`,
-    `    urlRequest.timeoutInterval = 30.0;`,
+    `    urlRequest.timeoutInterval = ${timeout};`,
     ...combinedHeaders.map(
       ([name, values]) =>
         `    [urlRequest setValue:${escapeObjC(
@@ -265,8 +273,8 @@ export function emit(request: RequestIR): string {
     ``,
     `    NSURLSessionConfiguration *configuration =`,
     `      [NSURLSessionConfiguration ephemeralSessionConfiguration];`,
-    `    configuration.timeoutIntervalForRequest = 30.0;`,
-    `    configuration.timeoutIntervalForResource = 30.0;`,
+    `    configuration.timeoutIntervalForRequest = ${timeout};`,
+    `    configuration.timeoutIntervalForResource = ${timeout};`,
     ``,
     `    NSURLSession *session =`,
     `      [NSURLSession sessionWithConfiguration:configuration];`,
@@ -316,13 +324,10 @@ export function emit(request: RequestIR): string {
     `      }];`,
     ``,
     `    [task resume];`,
-    `    dispatch_time_t deadline = dispatch_time(`,
-    `      DISPATCH_TIME_NOW,`,
-    `      (int64_t)(30.0 * NSEC_PER_SEC)`,
-    `    );`,
+    `    dispatch_time_t deadline = ${timeoutMs === 0 ? "DISPATCH_TIME_FOREVER" : `dispatch_time(DISPATCH_TIME_NOW, (int64_t)(${Math.min(timeoutMs, 9223372036854)} * 1000000.0))`};`,
     `    if (dispatch_semaphore_wait(semaphore, deadline) != 0) {`,
     `      [task cancel];`,
-    `      fprintf(stderr, "Request timed out after 30 seconds\\n");`,
+    `      fprintf(stderr, "Request timed out\\n");`,
     `      exitCode = EXIT_FAILURE;`,
     `    }`,
     ``,

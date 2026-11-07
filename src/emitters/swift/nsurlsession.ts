@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -50,6 +51,8 @@ function swiftTextValue(value: unknown): string {
 
 export function emit(request: RequestIR): string {
   const compiled = compile(request);
+  const timeoutMs = requestTimeoutMs(request);
+  const timeout = timeoutMs === 0 ? "Double.greatestFiniteMagnitude" : String(timeoutMs / 1000);
   const method = normalizeMethod(request.method);
   const body = request.body;
   const canHaveBody = supportsRequestBody(method);
@@ -58,8 +61,8 @@ export function emit(request: RequestIR): string {
 
   const comments: string[] = [
     "// Requires Swift 5.7+ on macOS 12+ or Linux with FoundationNetworking.",
-    "// Compile on macOS: swiftc main.swift -o request",
-    "// Compile on Linux: swiftc main.swift -o request",
+    "// Compile on macOS: swiftc -parse-as-library main.swift -o request",
+    "// Compile on Linux: swiftc -parse-as-library main.swift -o request",
     "// URLSession cannot preserve duplicate request headers reliably;",
     "// duplicate names are safely combined with commas.",
   ];
@@ -101,6 +104,10 @@ export function emit(request: RequestIR): string {
     } else {
       combinedHeaders[existingIndex][1].push(value);
     }
+  }
+
+  if (generatedBody && !multipart && !headerIndexes.has("content-type")) {
+    combinedHeaders.push(["Content-Type", [body?.mediaType || "text/plain"]]);
   }
 
   const bodyLines: string[] = [];
@@ -261,7 +268,7 @@ export function emit(request: RequestIR): string {
     ``,
     `        var urlRequest = URLRequest(url: url)`,
     `        urlRequest.httpMethod = ${escapeSwift(method)}`,
-    `        urlRequest.timeoutInterval = 30`,
+    `        urlRequest.timeoutInterval = ${timeout}`,
     ...combinedHeaders.map(
       ([name, values]) =>
         `        urlRequest.setValue(${escapeSwift(
@@ -276,8 +283,8 @@ export function emit(request: RequestIR): string {
       : bodyLines.map((line) => (line ? `        ${line}` : ``))),
     ``,
     `        let configuration = URLSessionConfiguration.ephemeral`,
-    `        configuration.timeoutIntervalForRequest = 30`,
-    `        configuration.timeoutIntervalForResource = 30`,
+    `        configuration.timeoutIntervalForRequest = ${timeout}`,
+    `        configuration.timeoutIntervalForResource = ${timeout}`,
     `        let session = URLSession(configuration: configuration)`,
     `        defer {`,
     `            session.invalidateAndCancel()`,

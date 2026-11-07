@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -51,6 +52,8 @@ function textFieldValue(value: unknown): string {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
+  const duration = request.timeoutMs === undefined ? "Duration.ofSeconds(30)" : `Duration.ofMillis(${timeoutMs}L)`;
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -179,9 +182,9 @@ export function emit(request: RequestIR): string {
     "  public static void main(String[] args) throws Exception {",
     "    DefaultAsyncHttpClientConfig config =",
     "      new DefaultAsyncHttpClientConfig.Builder()",
-    "        .setConnectTimeout(Duration.ofSeconds(30))",
-    "        .setReadTimeout(Duration.ofSeconds(30))",
-    "        .setRequestTimeout(Duration.ofSeconds(30))",
+    `        .setConnectTimeout(${duration})`,
+    `        .setReadTimeout(${timeoutMs === 0 ? "Duration.ofMillis(-1)" : duration})`,
+    `        .setRequestTimeout(${timeoutMs === 0 ? "Duration.ofMillis(-1)" : duration})`,
     "        .build();",
     "",
     "    try (AsyncHttpClient client = asyncHttpClient(config)) {",
@@ -195,7 +198,7 @@ export function emit(request: RequestIR): string {
     ...(bodyLines.length > 0 ? [""] : []),
     "      Response response = builder",
     "        .execute()",
-    "        .get(30, TimeUnit.SECONDS);",
+    timeoutMs === 0 ? "        .get();" : `        .get(${timeoutMs}L, TimeUnit.MILLISECONDS);`,
     "      String responseBody = response.getResponseBody();",
     "",
     "      if (response.getStatusCode() < 200 ||",

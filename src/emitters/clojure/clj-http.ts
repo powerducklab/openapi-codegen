@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   compile,
@@ -16,6 +17,7 @@ import type { RequestIR } from "../../types";
 import { escapeClojure } from "../../core/helpers";
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -82,8 +84,8 @@ export function emit(request: RequestIR): string {
     ...(payload !== undefined
       ? [`           :body ${escapeClojure(payload)}`]
       : []),
-    "           :socket-timeout 30000",
-    "           :connection-timeout 30000",
+    `           :socket-timeout ${timeoutMs}`,
+    `           :connection-timeout ${timeoutMs}`,
     "           :throw-exceptions false",
     "           :as :text})",
     "        (catch Exception exception",

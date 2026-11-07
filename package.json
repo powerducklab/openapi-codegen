@@ -1,6 +1,6 @@
 {
   "name": "@powerduck/openapi-codegen",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "description": "Generate runnable HTTP request examples from OpenAPI documents. 21 languages, 41 clients, browser-compatible, zero runtime dependencies.",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -73,6 +73,6 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
-    "@powerduck/openapi-parser": "^0.3.12"
+    "@powerduck/openapi-parser": "^0.3.13"
   }
 }

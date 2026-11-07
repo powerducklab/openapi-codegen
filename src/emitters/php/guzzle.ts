@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   DEFAULT_BINARY_MEDIA_TYPE,
   DEFAULT_FILE_NAME,
@@ -64,6 +65,7 @@ function phpHeaderArray(headers: Array<[string, string]>): string[] {
 }
 
 export function emit(request: RequestIR): string {
+  const timeoutMs = requestTimeoutMs(request);
   const compiled = compile(request);
   const method = normalizeMethod(request.method);
   const body = request.body;
@@ -142,8 +144,8 @@ export function emit(request: RequestIR): string {
 
   const requestOptions = [
     ...phpHeaderArray(headers),
-    "  'connect_timeout' => 10.0,",
-    "  'timeout' => 30.0,",
+    `  'connect_timeout' => ${timeoutMs / 1000},`,
+    `  'timeout' => ${timeoutMs / 1000},`,
     "  'http_errors' => false,",
   ];
 

@@ -1,3 +1,4 @@
+import { requestTimeoutMs } from "../../core/timeout";
 import {
   bodyText,
   browserHeaders,
@@ -42,7 +43,7 @@ export function emit(request: RequestIR): string {
       if (entry.file && isFileValue(entry.value)) {
         fileIndex += 1;
         const parameterName = `file${fileIndex}`;
-        fileParameters.push(`${parameterName}: File`);
+        fileParameters.push(parameterName);
 
         /*
          * In browsers, File supplies its own name and media type.
@@ -101,20 +102,18 @@ export function emit(request: RequestIR): string {
 
   const signature =
     fileParameters.length === 0
-      ? "export async function sendRequest(): Promise<string> {"
+      ? "export async function sendRequest() {"
       : [
           "export async function sendRequest(",
           ...fileParameters.map(
             (parameter, index) =>
               `  ${parameter}${index < fileParameters.length - 1 ? "," : ""}`,
           ),
-          "): Promise<string> {",
+          ") {",
         ].join("\n");
 
   return [
     "// Requires a modern browser with Fetch, FormData, File, Headers, and AbortController.",
-    "// Requires TypeScript 5.2+.",
-    "// Compile: npx tsc main.ts --target ES2022 --module ES2022 --lib ES2022,DOM --strict",
     "// Fetch may combine repeated header values according to the browser header model.",
     "// Multipart files must be supplied as browser File arguments; local paths are inaccessible.",
     "",
@@ -125,10 +124,12 @@ export function emit(request: RequestIR): string {
     ...headerLines,
     "",
     "  const controller = new AbortController();",
-    "  const timeoutId = globalThis.setTimeout(",
-    "    () => controller.abort(),",
-    "    30_000,",
-    "  );",
+    `  const timeoutId = ${requestTimeoutMs(request) === 0 ? "undefined; /* No request deadline. */" : "globalThis.setTimeout("}`,
+    ...(requestTimeoutMs(request) === 0 ? [] : [
+      "    () => controller.abort(),",
+      `    ${request.timeoutMs === undefined ? "30_000" : requestTimeoutMs(request)},`,
+      "  );",
+    ]),
     "",
     "  try {",
     `    const response = await fetch(${escapeJs(compiled.url)}, {`,
@@ -147,9 +148,9 @@ export function emit(request: RequestIR): string {
     "    }",
     "",
     "    return responseText;",
-    "  } catch (error: unknown) {",
+    "  } catch (error) {",
     '    if (error instanceof DOMException && error.name === "AbortError") {',
-    '      throw new Error("Request timed out after 30 seconds", {',
+    `      throw new Error("Request timed out after ${requestTimeoutMs(request) / 1000} seconds", {`,
     "        cause: error,",
     "      });",
     "    }",
